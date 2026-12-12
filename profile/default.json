@@ -1,0 +1,63 @@
+{
+  "distribution": "CooperOS",
+  "version": "1.1.0",
+  "architectures": [
+    "x86_64",
+    "aarch64"
+  ],
+  "kernel": {
+    "name": "CuKernel",
+    "version": "1.1.0"
+  },
+  "modules": [
+    "cu.log",
+    "cu.memory",
+    "cu.console",
+    "cu.time",
+    "cu.thread",
+    "cu.device",
+    "cu.disk",
+    "cu.fs",
+    "cu.net",
+    "cu.process",
+    "cu.loader",
+    "cu.setting",
+    "cu.power",
+    "cu.monitor",
+    "cu.locker",
+    "cu.snapshot",
+    "cu.bridge",
+    "cu.module",
+    "cu.test"
+  ],
+  "packages": [
+    {
+      "name": "system",
+      "version": "0.1.0"
+    },
+    {
+      "name": "coreutils",
+      "version": "0.1.0"
+    },
+    {
+      "name": "editor",
+      "version": "0.1.0"
+    }
+  ],
+  "settings": {
+    "AutoRun": true,
+    "LegacyBuiltins": false,
+    "Arch": "x86_64",
+    "Sys": "cu",
+    "Administrator": "admin",
+    "Users": [
+      "alice",
+      "bob"
+    ],
+    "Guest": "guest"
+  },
+  "images": {
+    "data_size_mib": 64,
+    "system_size_mib": 64
+  }
+}

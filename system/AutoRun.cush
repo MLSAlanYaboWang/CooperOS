@@ -1,0 +1,5 @@
+# CooperOS 1.1.0 shell startup script (runs from /disk1/AutoRun.cush).
+echo CooperOS 1.1.0
+help
+# Repeat the banner last: the TUI log ring keeps only the newest lines.
+echo CooperOS 1.1.0 ready

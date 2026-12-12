@@ -1,0 +1,13 @@
+# Build products
+/dist/
+/build/
+/staging/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Editor and OS noise
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
