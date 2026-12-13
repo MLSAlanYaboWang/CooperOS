@@ -41,7 +41,7 @@ for location in (str(ROOT), str(KERNEL / "tools")):
     if location not in sys.path:
         sys.path.insert(0, location)
 
-from tools import fat32_tree, installer  # noqa: E402
+from tools import installer  # noqa: E402
 
 
 class DistributionLayoutTests(unittest.TestCase):
@@ -147,39 +147,51 @@ class DistributionLayoutTests(unittest.TestCase):
         finally:
             filesystem.close()
 
-    def test_fat32_tree_walk(self) -> None:
-        fat32 = fat32_tree.load_fat32_put(KERNEL)
-        volume = fat32.Volume(bytearray(DATA_IMAGE.read_bytes()))
-        records = fat32_tree.walk_tree(fat32, volume)
-        paths = {record["path"] for record in records}
-        self.assertIn("/AutoRun.cush", paths)
-        self.assertIn("/system/settings.cfg", paths)
-        self.assertIn("/system/users.tab", paths)
-        self.assertIn("/system/manifest.json", paths)
-        self.assertIn("/packages/system.cupk", paths)
-        self.assertIn("/software/application/coreutils/prog/ls.cuex", paths)
-        self.assertIn("/software/application/system/prog/help.cuex", paths)
-        self.assertIn("/software/application/editor/prog/edit.cuex", paths)
-        self.assertIn("/system/commands", paths)
-        self.assertIn("/system/commands/cup.cucm", paths)
-        self.assertIn("/system/commands/ls.cucm", paths)
-        self.assertIn("/system/commands/Help.cucm", paths)
+    def test_cufs_data_image(self) -> None:
+        cufs = installer.load_cufs(KERNEL)
+        filesystem = cufs.CuFS()
+        filesystem.mount(str(DATA_IMAGE), writable=False)
+        try:
+            self.assertEqual(filesystem.fsck(), [])
+            listing = filesystem.tree("/")
+            for name in (
+                "AutoRun.cush",
+                "system/",
+                "settings.cfg",
+                "users.tab",
+                "manifest.json",
+                "packages/",
+                "system.cupk",
+                "software/",
+                "application/",
+                "coreutils/",
+                "ls.cuex",
+                "help.cuex",
+                "edit.cuex",
+                "commands/",
+                "cup.cucm",
+                "ls.cucm",
+                "Help.cucm",
+            ):
+                self.assertIn(name, listing)
 
-        cuco = _load_cuco()
-        wrapper = cuco.parse_cucm(
-            fat32_tree.read_file(fat32, volume, "/system/commands/cup.cucm")
-        )
-        self.assertEqual(wrapper["name"], "cup")
-        self.assertIn("x86_64", wrapper["members"])
+            cuco = _load_cuco()
+            wrapper = cuco.parse_cucm(
+                filesystem.read_file("/system/commands/cup.cucm")
+            )
+            self.assertEqual(wrapper["name"], "cup")
+            self.assertIn("x86_64", wrapper["members"])
 
-        self.assertEqual(
-            fat32_tree.read_file(fat32, volume, "/system/settings.cfg"),
-            (ROOT / "system" / "settings.cfg").read_bytes(),
-        )
-        self.assertEqual(
-            fat32_tree.read_file(fat32, volume, "/AutoRun.cush"),
-            (ROOT / "system" / "AutoRun.cush").read_bytes(),
-        )
+            self.assertEqual(
+                filesystem.read_file("/system/settings.cfg"),
+                (ROOT / "system" / "settings.cfg").read_bytes(),
+            )
+            self.assertEqual(
+                filesystem.read_file("/AutoRun.cush"),
+                (ROOT / "system" / "AutoRun.cush").read_bytes(),
+            )
+        finally:
+            filesystem.close()
 
     def test_accounts_file(self) -> None:
         lines = [

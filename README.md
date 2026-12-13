@@ -9,7 +9,7 @@ packages into bootable BIOS/UEFI media and two disk images:
 | `dist/CooperOS-bios.iso` | El Torito ISO | CuKernel BIOS boot path (kernel copy) |
 | `dist/CooperOS-uefi.iso` | El Torito ISO | CuKernel UEFI boot path (kernel copy) |
 | `dist/CooperOS-aarch64.img` | arm64 `Image` | AArch64 kernel copy |
-| `dist/CooperOS-data.img` | partitioned FAT32, 64 MiB | staging tree, mounted as `/disk1` |
+| `dist/CooperOS-data.img` | CuFS v1, 64 MiB | staging tree, mounted as `/disk1` |
 | `dist/CooperOS-system.cufs` | CuFS v1, 64 MiB | staging tree for installer targets |
 
 The repository never copies kernel sources.  It drives the sibling
@@ -26,7 +26,7 @@ CooperOS/
   system/users.tab         name:role:password-hash account database
   system/AutoRun.cush      shell startup banner, help and package list
   tools/installer.py       account files, manifest checks, CuFS image writer
-  tools/fat32_tree.py      FAT32 image builder (formatted volume + tree)
+  tools/fat32_tree.py      FAT32 exchange-image helper (kernel tests)
   tests/test_layout.py     artifact/layout tests
   dist/                    build products (ignored)
 ```
@@ -36,7 +36,7 @@ CooperOS/
 * Python 3.10+ (tested with 3.14).
 * The CuKernel toolchain: LLVM/Clang, lld, NASM, and the kernel's
   `tools/cuco`, `tools/mxa`, `tools/cufs`, `tools/linker`,
-  `tools/images/fat32_put.py`.
+  `tools/cufs/cufs.py`.
 * QEMU for `--test` (optional; located under
   `CuKernel/tools/vendor/QEMU` or on `PATH`).
 
@@ -77,12 +77,13 @@ The full build performs these steps:
    `.cuex` command (see Runtime layout).
 6. Write `/system/manifest.json` (distribution version, kernel builds,
    19 module records, three package records and the command list).
-7. Build `dist/CooperOS-data.img` with `tools/fat32_tree.py`.
+7. Build `dist/CooperOS-data.img` as a CuFS v1 volume with `tools/installer.py`.
 8. Build `dist/CooperOS-system.cufs` with `cufs.format_image` + `CuFS`.
 9. Copy the kernel ISOs (and the AArch64 image) into `dist/`.
 
 The build is deterministic: package archives use the fixed 1980 epoch,
-module and package records are sorted, and the FAT32 entry order is sorted.
+module and package records are sorted, and CuFS directory entries are written
+in the staging walk order.
 
 ## Distribution profile
 
@@ -95,7 +96,8 @@ cu.snapshot cu.bridge cu.module cu.test
 ```
 
 `cu.hello` (slot 19) is optional and is intentionally excluded.  `cu.memory`
-is AMD64-only; the AArch64 kernel build embeds the other nineteen images.
+builds for both architectures, so the AArch64 kernel embeds the same twenty
+images.
 
 ## Runtime layout (`/disk1`)
 
@@ -147,9 +149,8 @@ are provisioned.  The default password is `cooper`; override it with
   parses with `cuco.parse_cupk`;
 * `/system/manifest.json` matches the profile, module manifests and package
   versions, and `users.tab` matches `settings.cfg`;
-* the FAT32 image can be reopened with `fat32_put.Volume`, and every staged
-  file and directory round-trips byte-for-byte through the on-disk FAT32
-  tree;
+* both CuFS images can be reopened, `fsck()` reports no problems, and every
+  staged file reads back byte-for-byte;
 * `CuFS.fsck()` reports no problems and every staged file reads back
   identically.
 
@@ -158,7 +159,7 @@ on any failure.
 
 `--test` runs the same checks and then boots the kernel BIOS image with
 `dist/CooperOS-data.img` as the second IDE disk (`-serial stdio -display none
--no-reboot`, 60 s).  It passes only when `CuShell ready`, `FAT32: /disk1` and
+-no-reboot`, 60 s).  It passes only when `CuShell ready`, `CuFS: /disk1` and
 the AutoRun banner `CooperOS 1.1.0` appear and no kernel `EXCEPTION` is
 observed.  No interactive input is used.  When QEMU is unavailable the test
 is reported as **SKIPPED** (exit status 2) rather than passed.
@@ -171,17 +172,17 @@ $ python -m unittest discover -s tests -v
 
 * The BIOS/UEFI/AArch64 artifacts are copies of the kernel build products;
   CooperOS does not modify the kernel repository.
-* The AArch64 build omits `cu.memory`, which is AMD64-only.
 * Cooper-Software builds x86_64 programs only.  The AArch64 member of each
   generated CuCm front-end is a valid but empty CuHeader so the container is
-  well formed; an AArch64 kernel cannot run these commands in 1.1.0.
+  well formed; build the package for AArch64 to run it under the AArch64
+  kernel's EL0 loader.
 * The Beta 1.1.0 kernel initialises the guest argument string to empty and
   never fills it, so guest programs (CuEx or CuCm) receive no command-line
   arguments.  `ls` therefore lists the current directory and `cup` prints its
   usage text; the commands exist and launch, but argument-taking behaviour
   needs a kernel update.
-* The FAT32 image is the exchange/boot data volume; the CuFS image is the
-  installer target and is not bootable in 1.1.0.
+* The CuFS image is the boot/system data volume; the kernel mounts it as
+  `/disk1`.  FAT32 remains supported for exchange media.
 * Account password hashes use deterministic salts for reproducible images.
 
 ## License

@@ -8,7 +8,7 @@ The driver composes the sibling repositories into a bootable distribution:
 3. build the Cooper-Software CuPk packages;
 4. stage ``/system``, install the packages under ``software/application`` and
    write ``/system/manifest.json``;
-5. write a 64 MiB partitioned FAT32 data image;
+5. write a 64 MiB CuFS data image;
 6. write a 64 MiB CuFS system image;
 7. copy the kernel ISOs into ``dist/``.
 
@@ -46,7 +46,7 @@ UEFI_ISO = DIST / "CooperOS-uefi.iso"
 AARCH64_IMAGE = DIST / "CooperOS-aarch64.img"
 
 REQUIRED_ARTIFACTS = (DATA_IMAGE, SYSTEM_IMAGE, BIOS_ISO, UEFI_ISO)
-QEMU_MARKERS = (b"CuShell ready", b"FAT32: /disk1", b"CooperOS 1.1.0")
+QEMU_MARKERS = (b"CuShell ready", b"CuFS: /disk1", b"CooperOS 1.1.0")
 QEMU_FORBIDDEN = b"EXCEPTION"
 QEMU_TIMEOUT_SECONDS = 60.0
 
@@ -342,15 +342,22 @@ def stage_tree(
 
 
 def build_images(profile: dict[str, Any]) -> None:
-    from tools import fat32_tree, installer
+    from tools import installer
 
     images = profile.get("images", {})
     data_size = int(images.get("data_size_mib", 64)) * 1024 * 1024
     system_size = int(images.get("system_size_mib", 64)) * 1024 * 1024
 
-    print(f"[image] FAT32 {DATA_IMAGE} ({data_size // (1024 * 1024)} MiB)")
-    summary = fat32_tree.build_image(DATA_IMAGE, STAGING, data_size)
-    print(f"  injected tree: {summary['free_clusters']} free clusters")
+    print(f"[image] CuFS {DATA_IMAGE} ({data_size // (1024 * 1024)} MiB)")
+    result = installer.write_system_image(
+        STAGING, DATA_IMAGE, data_size, "CooperOS"
+    )
+    if result["fsck"]:
+        raise BuildError("CuFS fsck: " + "; ".join(result["fsck"]))
+    print(
+        f"  {result['directories']} directories, {result['files']} files, "
+        f"fsck clean"
+    )
 
     print(f"[image] CuFS {SYSTEM_IMAGE} ({system_size // (1024 * 1024)} MiB)")
     result = installer.write_system_image(
@@ -436,10 +443,10 @@ def _verify_fat32(staging: Path) -> list[str]:
     return problems
 
 
-def _verify_cufs(staging: Path, cufs: Any) -> list[str]:
+def _verify_cufs(image: Path, staging: Path, cufs: Any) -> list[str]:
     problems: list[str] = []
     filesystem = cufs.CuFS()
-    filesystem.mount(str(SYSTEM_IMAGE), writable=False)
+    filesystem.mount(str(image), writable=False)
     try:
         problems.extend(filesystem.fsck())
         for directory, _, files in os.walk(staging):
@@ -545,13 +552,13 @@ def verify(profile: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
 
     # Images.
     try:
-        problems.extend(_verify_fat32(STAGING))
+        problems.extend(_verify_cufs(DATA_IMAGE, STAGING, cufs))
     except Exception as error:  # noqa: BLE001
-        problems.append(f"FAT32 verification: {error}")
+        problems.append(f"CuFS data-image verification: {error}")
     try:
-        problems.extend(_verify_cufs(STAGING, cufs))
+        problems.extend(_verify_cufs(SYSTEM_IMAGE, STAGING, cufs))
     except Exception as error:  # noqa: BLE001
-        problems.append(f"CuFS verification: {error}")
+        problems.append(f"CuFS system-image verification: {error}")
 
     return not problems, {**details, "problems": problems}
 
